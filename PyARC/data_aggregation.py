@@ -25,10 +25,6 @@ class Aggregator:
             expanded_data['Day'] = expanded_data.groupby(['User', 'Year', 'Month'])['Hour'].transform(
                 lambda x: (x // 24) + 1)
 
-            # Export the DataFrame to CSV
-            output_csv_path = os.path.join(os.path.dirname(__file__), "..", "test", "test1.csv")
-            expanded_data[['User', 'Month', 'Day', 'F1', 'Monthly_consumption']].to_csv(output_csv_path,
-                                                                                                index=False)
 
             return expanded_data
 
@@ -55,9 +51,8 @@ class Aggregator:
                 # Multiply the "weight" column by the value of the column corresponding to "main ToU"
                 df['load'] = df['weight'] * df[column_name]
 
-            output_csv_path = os.path.join(os.path.dirname(__file__), "..", "test", "test3.csv")
-            df = df.drop_duplicates(subset=['User', 'Year', 'Month', 'Day', 'Hour_y']) #this line prevent the dataframe from duplication lines and compromise the aggregate self consumption when summing
-            df[['User', 'Month', 'Day', 'Hour_y', 'F1', 'load']].to_csv(output_csv_path, index=False)
+            # Drop duplicated rows, which would otherwise be counted twice when summing the aggregate
+            df = df.drop_duplicates(subset=['User', 'Year', 'Month', 'Day', 'Hour_y'])
 
             return df
 

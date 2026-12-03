@@ -161,3 +161,16 @@ cython_debug/
 
 # PyARC example outputs
 examples/*/output/
+
+# IDE settings
+.idea/
+
+# Files written when running PyARC
+User-trained Model v2/
+data/Output Data/Aggregated Hourly Data.csv
+data/Output Data/Reconstructed Profiles.csv
+data/Output Data/Reconstruction Metrics.csv
+data/Output Data/True Aggregated Data.csv
+data/holidays.csv
+plots/v2_*.png
+plots/Reconstruction_vs_True.png
