@@ -1,9 +1,20 @@
 # Import necessary libraries
+import argparse
 import os
+import sys
+
+#Lorenzo Giannuzzo: the legacy modules use paths relative to this folder, so the working
+# directory is set here and PyARC can be launched from any folder
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+LAUNCH_DIR = os.getcwd()
+os.chdir(SCRIPT_DIR)
+sys.path.insert(0, SCRIPT_DIR)
+
 from PyARC import PyARC
+import pyarc_v2
 
 
-# Class to manage PyARC models
+# Class to manage the legacy PyARC models
 class ModelManager:
 
     def __init__(self):
@@ -17,13 +28,9 @@ class ModelManager:
 
     # Method to train a new model
     def train_new_model(self):
-
         # Set paths for input training data
-        data_file_directory = os.path.join(os.path.dirname(__file__), "..", "data", "Input Training Data")
-        data_file_path = os.path.join(data_file_directory, "train_data.csv")
-
-        tou_file_directory = os.path.join(os.path.dirname(__file__), "..", "data", "Input Training Data")
-        tou_file_path = os.path.join(tou_file_directory, "train_tou.csv")
+        data_file_path = os.path.join(SCRIPT_DIR, "..", "data", "Input Training Data", "train_data.csv")
+        tou_file_path = os.path.join(SCRIPT_DIR, "..", "data", "Input Training Data", "train_tou.csv")
 
         # Train a new model using PyARC
         self.pyarc_instance.train_model(data_file_path, tou_file_path)
@@ -34,34 +41,116 @@ class ModelManager:
         self.pyarc_instance.user_trained_model()
 
 
-# Function to start the program
+DONE_RECONSTRUCTION = (" ~ Output Data generated are located in the '...\\data\\Output Data' folder.\n"
+                       " ~ Output Plots are located in the '...\\plots' folder.\n\nThanks for using PyARC!")
+
+
+def run_legacy(option):
+    model_manager = ModelManager()
+    if option == "pretrained":
+        model_manager.use_pretrained_model()
+        print("\n---------------------------------------------------\n"
+              "Pre-trained model successfully used to reconstruct profiles.\n\n" + DONE_RECONSTRUCTION)
+    elif option == "train":
+        model_manager.train_new_model()
+        print("\n---------------------------------------------------\nNew model successfully trained.\n\n"
+              " ~ Your new trained model is located in the '...\\User-trained Model' folder.\n\n"
+              "Thanks for using PyARC!")
+    elif option == "user":
+        model_manager.use_user_trained_model()
+        print("\n---------------------------------------------------\n"
+              "User-trained model successfully used to reconstruct profiles.\n\n" + DONE_RECONSTRUCTION)
+
+
+def run_v2_train(mode, **paths):
+    pyarc_v2.train(mode=mode, **paths)
+    print("\n---------------------------------------------------\nNew v2 model successfully trained.\n\n"
+          " ~ The model is located in the '...\\User-trained Model v2' folder (or in the chosen model folder).\n"
+          " ~ Output Plots are located in the '...\\plots' folder (or in the chosen plots folder).\n\n"
+          "Thanks for using PyARC!")
+
+
+def run_v2_reconstruct(**paths):
+    pyarc_v2.reconstruct(**paths)
+    print("\n---------------------------------------------------\n"
+          "Profiles successfully reconstructed with the v2 model.\n\n" + DONE_RECONSTRUCTION)
+
+
+# Function to start the interactive program
 def start_program():
     print("\n---------------------------------------------------\nWelcome to PyARC! What would you like to do?\n")
+    print(" Legacy method (as published):")
     print(" 1. Reconstruct Residential Aggregate Electrical Load Profiles using the pre-trained model")
     print(" 2. Train a new model")
     print(" 3. Reconstruct Residential Aggregate Electrical Load Profiles using the user-trained model")
+    print("\n v2 method:")
+    print(" 4. Train a new v2 model")
+    print(" 5. Reconstruct Residential Electrical Load Profiles using the v2 model")
 
     # Get user input for the desired action
-    choice = input("\nEnter the number corresponding to the desired action: ")
-
-    # Create an instance of ModelManager
-    model_manager = ModelManager()
+    choice = input("\nEnter the number corresponding to the desired action: ").strip()
 
     # Execute the chosen action
-    if choice.strip() == "1":
-        model_manager.use_pretrained_model()
-        print("\n---------------------------------------------------\nPre-trained model successfully used to reconstruct profiles.\n\n ~ Output Data generated are located in '...\\data\\Output Data' folder.\n ~ Output Plots are located in '...\\plots' folder.\n\nThanks for using PyARC!")
-    elif choice.strip() == "2":
-        model_manager.train_new_model()
-        print("\n---------------------------------------------------\nNew model successfully trained.\n\n ~ Your new trained model located in '...\\User_trained Model' folder.\n\n Thanks for using PyARC!")
-    elif choice.strip() == "3":
-        model_manager.use_user_trained_model()
-        print("\n---------------------------------------------------\nUser-trained model successfully used to reconstruct profiles.\n\n ~ Output Data generated are located in '...\\data\\Output Data' folder.\n ~ Output Plots are located in '...\\plots' folder.\n\nThanks for using PyARC!")
+    if choice in ("1", "2", "3"):
+        run_legacy({"1": "pretrained", "2": "train", "3": "user"}[choice])
+    elif choice == "4":
+        mode = input("\nModel type: 1 = shape regression (recommended, default), "
+                     "2 = clustering with soft assignment: ").strip()
+        run_v2_train("clustering" if mode == "2" else "regression")
+    elif choice == "5":
+        run_v2_reconstruct()
     else:
         print("\n---------------------------------------------------\nInvalid choice. Please enter a valid number.")
 
 
+def build_parser():
+    parser = argparse.ArgumentParser(
+        description="PyARC: reconstruction of residential hourly load profiles from monthly ToU bills. "
+                    "Run without arguments for the interactive menu.")
+    sub = parser.add_subparsers(dest="command")
+
+    p_train = sub.add_parser("train", help="Train a v2 model")
+    p_train.add_argument("--mode", choices=["regression", "clustering"], default="regression")
+    p_train.add_argument("--train-dir", default=pyarc_v2.DEFAULT_TRAIN_DIR,
+                         help="Folder with train_data.csv(.gz), train_tou.csv and optional train_info.csv")
+    p_train.add_argument("--model-dir", default=pyarc_v2.DEFAULT_MODEL_DIR)
+    p_train.add_argument("--plots-dir", default=pyarc_v2.DEFAULT_PLOTS_DIR)
+    p_train.add_argument("--holidays", default=pyarc_v2.DEFAULT_HOLIDAYS, help="Optional CSV with a Date column")
+
+    p_rec = sub.add_parser("reconstruct", help="Reconstruct profiles with a v2 model")
+    p_rec.add_argument("--input-dir", default=pyarc_v2.DEFAULT_INPUT_DIR, help="Folder with data.csv and tou.csv")
+    p_rec.add_argument("--model-dir", default=pyarc_v2.DEFAULT_MODEL_DIR)
+    p_rec.add_argument("--output-dir", default=pyarc_v2.DEFAULT_OUTPUT_DIR)
+    p_rec.add_argument("--plots-dir", default=pyarc_v2.DEFAULT_PLOTS_DIR)
+    p_rec.add_argument("--holidays", default=pyarc_v2.DEFAULT_HOLIDAYS, help="Optional CSV with a Date column")
+
+    p_leg = sub.add_parser("legacy", help="Run the legacy (published) method")
+    p_leg.add_argument("option", choices=["pretrained", "train", "user"])
+    return parser
+
+
+def _abs(path):
+    #Lorenzo Giannuzzo: relative paths given on the command line refer to the folder PyARC
+    # was launched from, not to the folder of this script
+    return path if os.path.isabs(path) else os.path.abspath(os.path.join(LAUNCH_DIR, path))
+
+
 # Entry point for the script
 if __name__ == "__main__":
-    # Start the program
-    start_program()
+    if len(sys.argv) == 1:
+        start_program()
+    else:
+        args = build_parser().parse_args()
+        if args.command == "train":
+            run_v2_train(args.mode, train_dir=_abs(args.train_dir),
+                         model_dir=_abs(args.model_dir), plots_dir=_abs(args.plots_dir),
+                         holidays_path=_abs(args.holidays))
+        elif args.command == "reconstruct":
+            run_v2_reconstruct(input_dir=_abs(args.input_dir), model_dir=_abs(args.model_dir),
+                               output_dir=_abs(args.output_dir),
+                               plots_dir=_abs(args.plots_dir),
+                               holidays_path=_abs(args.holidays))
+        elif args.command == "legacy":
+            run_legacy(args.option)
+        else:
+            build_parser().print_help()

@@ -14,10 +14,11 @@ class Plots:
         sns.lineplot(x="Hour", y="M_consumption", data=data, hue="User", errorbar=None)
 
         # Adding labels and title
-        plt.xlabel("Hour")
-        plt.ylabel("Normalized Average Monthly Consumption")
+        plt.xlabel("Hour [h]")
+        plt.ylabel("Normalized Average Monthly Consumption [-]")
         plt.title("Normalized Average Monthly Consumption Profiles")
         plt.ylim(0, 1)
+        plt.grid(True, alpha=0.3)
 
         # Save the plot as a .png file in the "plots" directory
         script_dir = os.path.dirname(__file__)  # Get the directory of the current script
@@ -46,7 +47,7 @@ class Plots:
         g.map(sns.lineplot, "Hour", "Centroid", linewidth=2)
 
         # Add labels and title
-        g.set_axis_labels("Hour", "Normalized Consumption")
+        g.set_axis_labels("Hour [h]", "Normalized Consumption [-]")
 
         # Set ticks to display numbers on the X-axis every 6 hours
         g.set(xticks=list(range(0, 24, 6)), xlim=(0, 23), ylim=(0, 1))
@@ -56,9 +57,11 @@ class Plots:
         #     ax.set_yticks(np.arange(0, 1.1, 0.1))
 
         # Rotate X-axis labels on all subplots
+        #Lorenzo Giannuzzo: the grid is set explicitly on every panel, since plt.grid() without
+        # arguments only toggles it on the current axes
         for ax in g.axes.flat:
             ax.tick_params(axis='x', labelrotation=0, labelsize=7)
-            plt.grid()
+            ax.grid(True, alpha=0.3)
 
         # Further reduce the top margin to avoid title cutoff
         plt.subplots_adjust(top=0.9)
@@ -100,19 +103,17 @@ class Plots:
                          dashes=False, linewidth=2.5, color=color_palette[idx])
 
             plt.title(f'Month: {month}', fontsize=14)
-            plt.xlabel('Hour', fontsize=12)
+            plt.xlabel('Hour [h]', fontsize=12)
 
             # Set x-axis tick labels fontsize and rotation, display every 6th hour
             plt.xticks(range(0, 24, 6), fontsize=10, rotation=0, ha='right')
 
             plt.ylabel('Aggregate load [kWh]', fontsize=12)
 
-            # Remove the grid from the plot
-            plt.grid(False)
             # Set a common y-axis limit for all subplots
             plt.ylim(local_min*0.9, local_max*1.1)
+            plt.grid(True, alpha=0.3)
             plt.tight_layout()
-            plt.grid()
 
         # Save the plot with a high resolution
         script_dir = os.path.dirname(__file__)

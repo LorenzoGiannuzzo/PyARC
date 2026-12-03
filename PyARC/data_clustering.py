@@ -44,14 +44,22 @@ class Clustering:
             # Find the optimal number of clusters using the metrics
             optimal_num_clusters_dbi = np.argmin(dbi_scores) + 4
             optimal_num_clusters_silhouette = np.argmax(silhouette_scores) + 4
-            optimal_num_clusters_elbow = np.argmin(distortion_scores) + 4
+            #Lorenzo Giannuzzo: the inertia always decreases with the number of clusters, so its
+            # minimum would always select 8. The elbow is taken instead as the point farthest from
+            # the straight line joining the first and last points of the normalized curve
+            k_values = np.arange(4, 9)
+            inertia = np.asarray(distortion_scores, dtype=float)
+            k_norm = (k_values - k_values[0]) / (k_values[-1] - k_values[0])
+            inertia_norm = (inertia - inertia.min()) / (inertia.max() - inertia.min())
+            distance_from_line = np.abs(inertia_norm - (1.0 - k_norm))
+            optimal_num_clusters_elbow = int(k_values[np.argmax(distance_from_line)])
 
             # Create the plot for the Davies-Bouldin Index trend
             matplotlib.use('agg')
             plt.figure(figsize=(12, 6))
             plt.plot(range(4, 9), dbi_scores, marker='o', linestyle='-', color='b')
-            plt.xlabel("Number of Clusters")
-            plt.ylabel("Davies-Bouldin Index")
+            plt.xlabel("Number Of Clusters [-]")
+            plt.ylabel("Davies-Bouldin Index [-]")
             plt.title("Davies-Bouldin Index vs Number of Clusters")
             plt.grid(True)
             plt.savefig(os.path.join("..", "plots", "Davies-Bouldin Index vs Number of Clusters.png"))
@@ -59,8 +67,8 @@ class Clustering:
             # Create the plot for the Silhouette Score trend
             plt.figure(figsize=(12, 6))
             plt.plot(range(4, 9), silhouette_scores, marker='o', linestyle='-', color='g')
-            plt.xlabel("Number of Clusters")
-            plt.ylabel("Silhouette Score")
+            plt.xlabel("Number Of Clusters [-]")
+            plt.ylabel("Silhouette Score [-]")
             plt.title("Silhouette Score vs Number of Clusters")
             plt.grid(True)
             plt.savefig(os.path.join("..", "plots", "Silhouette Score vs Number of Clusters.png"))
@@ -68,8 +76,8 @@ class Clustering:
             # Create the plot for the Elbow Method (Distortion) trend
             plt.figure(figsize=(12, 6))
             plt.plot(range(4, 9), distortion_scores, marker='o', linestyle='-', color='r')
-            plt.xlabel("Number of Clusters")
-            plt.ylabel("Distortion (Elbow Method)")
+            plt.xlabel("Number Of Clusters [-]")
+            plt.ylabel("Distortion (Elbow Method) [-]")
             plt.title("Elbow Method (Distortion) vs Number of Clusters")
             plt.grid(True)
             plt.savefig(os.path.join("..", "plots", "Elbow Method vs Number of Clusters.png"))
