@@ -43,7 +43,7 @@ The default model is the shape regression; the clustering model can be run with 
 | Method | NMAE of the daily shape | NRMSE of the daily shape | Reconstructed / true energy |
 |---|---|---|---|
 | Legacy (retrained on the same 400 users) | 16.8% | 21.2% | 2.42 |
-| v2, clustering with soft assignment | 4.9% | 5.8% | 1.00 |
-| v2, shape regression | 3.3% | 4.0% | 1.00 |
+| v2, clustering with soft assignment | 4.8% | 5.8% | 1.00 |
+| v2, shape regression | 3.5% | 4.3% | 1.00 |
 
-Values are averages over the 12 months. Small differences can occur across operating systems and library versions.
+Values are averages over the 12 months, obtained with the default model settings (100 trees, at least 20 monthly profiles per leaf). Small differences can occur across operating systems and library versions. The shape regression model trained in this example is the same as the pre-trained v2 model in `Pre-trained Model v2`.

@@ -25,9 +25,10 @@ Two methods are available:
 - Two models are available: a direct regression of the profile shape (recommended) and a clustering with soft assignment, where the centroids are weighted with the probabilities of the classifier;
 - Validation is carried out on users never seen in training;
 - Every path can be configured, and PyARC can be run from the command line as well as through the interactive menu;
+- A pre-trained v2 model for Italian residential users (ARERA F1, F2 and F3 bands) is included, and any trained model can be shared and reused by pointing PyARC to its folder;
 - A complete example on synthetic Italian data and a tool to test any reconstruction against known profiles are included.
 
-On the Italian synthetic example, the v2 method reduces the error on the shape of the aggregate typical day from 16.8% to 3.3% (NMAE) with respect to the legacy method, while returning exactly the billed energy (see **Examples**).
+On the Italian synthetic example, the v2 method reduces the error on the shape of the aggregate typical day from 16.8% to 3.5% (NMAE) with respect to the legacy method, while returning exactly the billed energy (see **Examples**).
 
 ## Installation
 
@@ -47,7 +48,13 @@ To run the Italian synthetic example (training, reconstruction and comparison wi
 python examples/italy_synthetic/run_example.py
 ```
 
-To use PyARC on your own data:
+To reconstruct Italian residential users directly with the pre-trained v2 model:
+
+1. Place the monthly F1, F2 and F3 bills in `data/Input Data/data.csv` (format in **Input data**);
+2. Copy `examples/italy_synthetic/test/tou.csv` (ARERA bands per day type) to `data/Input Data/tou.csv`;
+3. Run `python PyARC/main.py` and select option 6, or run `python PyARC/main.py reconstruct --pretrained`.
+
+To train PyARC on your own data:
 
 1. Place the hourly training data and the ToU file in `data/Input Training Data`;
 2. Place the monthly bills and the ToU file in `data/Input Data`;
@@ -67,18 +74,22 @@ Run `python PyARC/main.py` and choose an option:
 | 3 | Legacy | Reconstruct the aggregate profiles with the model trained through option 2 |
 | 4 | v2 | Train a new v2 model; the program asks for the model type, shape regression (recommended) or clustering with soft assignment |
 | 5 | v2 | Reconstruct the profiles with the model trained through option 4 |
+| 6 | v2 | Reconstruct the profiles with the pre-trained v2 model for Italian residential users (ARERA F1, F2 and F3 bands) |
 
 ### Command line
 
 The v2 method and the legacy method can also be run without the menu. All folders are optional and default to the ones described in **Directory structure**:
 
 ```
-python PyARC/main.py train --mode regression --train-dir <folder> --model-dir <folder> --plots-dir <folder> --holidays <file>
+python PyARC/main.py train --mode regression --train-dir <folder> --model-dir <folder> --plots-dir <folder> --holidays <file> --n-estimators 100 --min-samples-leaf 20
 python PyARC/main.py reconstruct --input-dir <folder> --model-dir <folder> --output-dir <folder> --plots-dir <folder> --holidays <file>
+python PyARC/main.py reconstruct --pretrained
 python PyARC/main.py legacy pretrained
 python PyARC/main.py legacy train
 python PyARC/main.py legacy user
 ```
+
+`--n-estimators` and `--min-samples-leaf` set the size of the Random Forest. The defaults (100 trees, at least 20 monthly profiles per leaf) keep a regression model around 10-15 MB; more trees and smaller leaves give slightly lower errors with much larger files (e.g., 300 trees and 5 profiles per leaf: 3.3% instead of 3.5% NMAE in the Italian example, but over 150 MB).
 
 The same functions can be called from Python:
 
@@ -173,8 +184,8 @@ Without this file, holidays falling on a weekday are treated as weekdays.
 
 Training (option 4) writes in `User-trained Model v2`:
 
-- `pyarc_v2_model.joblib`: the trained model, with the ToU file and the features it was trained with;
-- `metrics.txt`: the validation metrics on users never seen in training (accuracy of the classifier for the clustering model, error on the profile shapes for the regression model);
+- `pyarc_v2_model.joblib`: the trained model (compressed), with the ToU file, the features and the holidays it was trained with;
+- `metrics.txt`: the model settings and the validation metrics on users never seen in training (accuracy of the classifier for the clustering model, error on the profile shapes of single users for the regression model);
 - `centroids.csv` (clustering model only): the normalized shape of every cluster for each day type, with the ratio between the daily energy of the day type and the mean daily energy of the month.
 
 and in `plots`: `v2_Feature_Importance.png` and, for the clustering model, `v2_Cluster_Selection.png` and `v2_Cluster_Centroids.png`.
@@ -194,6 +205,18 @@ Training (option 2) writes the Random Forest classifier in `User-trained Model`,
 Reconstruction (options 1 and 3) writes the typical day of the aggregate for each month in `data/Output Data/Aggregated Data.csv` (`Year, Month, Hour, Aggregate load`) and the figure `Aggregate_load_profiles.png` in `plots`.
 
 Since training overwrites `data/Centroids/centroid_data.csv`, which is also read by the pre-trained model, the original file must be restored before using option 1 again after option 2. The legacy method reproduces the shape of the aggregate; its absolute values follow from the rescaling of the centroid on the main ToU band and are not constrained to the billed energy, which the v2 method returns exactly.
+
+## Using and sharing v2 models
+
+A v2 model is a folder containing `pyarc_v2_model.joblib` (and `metrics.txt`, plus `centroids.csv` for the clustering model). Since the model stores the ToU file, the features and the holidays it was trained with, it can be shared simply by sharing its folder, and used by anyone with:
+
+```
+python PyARC/main.py reconstruct --model-dir <model folder>
+```
+
+The bills to be reconstructed must use the same ToU bands as the training data, and the same optional columns (`Power`, `HDD`, `CDD`) if the model was trained with them; PyARC warns when the ToU file differs from the one used in training. If no holidays file is given, the holidays stored with the model are used.
+
+The pre-trained v2 model in `Pre-trained Model v2` was trained in this way on the 400 training users of the Italian example; its characteristics are described in the README of that folder. Model files are Python objects (joblib), so only models from trusted sources should be loaded.
 
 ## Testing a reconstruction
 
@@ -257,10 +280,10 @@ and writes all its results in `examples/italy_synthetic/output`, without touchin
 | Method | NMAE of the daily shape | NRMSE of the daily shape | Reconstructed / true energy |
 |---|---|---|---|
 | Legacy (trained on the same 400 users) | 16.8% | 21.2% | 2.42 |
-| v2, clustering with soft assignment | 4.9% | 5.8% | 1.00 |
-| v2, shape regression | 3.3% | 4.0% | 1.00 |
+| v2, clustering with soft assignment | 4.8% | 5.8% | 1.00 |
+| v2, shape regression | 3.5% | 4.3% | 1.00 |
 
-The reconstructed and true daily shapes obtained with the shape regression are compared in Figure 7, while Figure 8 shows the importance of the features.
+The shape regression model obtained in this example is the pre-trained v2 model distributed in `Pre-trained Model v2`. The reconstructed and true daily shapes are compared in Figure 7, while Figure 8 shows the importance of the features.
 
 ![Fig_7.png](READme%20Figures%2FFig_7.png)
 **Figure 7.** True and reconstructed typical day of the aggregate of the 100 test users, normalized to unit daily energy, with the v2 shape regression.
@@ -284,7 +307,8 @@ The reconstruction follows the night minimum, the morning ramp, the daytime plat
     - `Default Training Data/`: London data used to train the pre-trained model [1];
     - `Centroids/`: centroids of the legacy method;
     - `holidays.csv`: optional public holidays;
-- `Pre-trained Model/`: pre-trained model of the legacy method;
+- `Pre-trained Model/`: pre-trained model of the legacy method (London data);
+- `Pre-trained Model v2/`: pre-trained v2 model for Italian residential users;
 - `User-trained Model/`: model trained through option 2;
 - `User-trained Model v2/`: model trained through option 4;
 - `examples/italy_synthetic/`: Italian synthetic example;

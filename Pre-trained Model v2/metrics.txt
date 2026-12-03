@@ -1,0 +1,4 @@
+mode: regression
+n_estimators: 100
+min_samples_leaf: 20
+shape_nmae_heldout: 0.5675737730817819

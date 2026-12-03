@@ -48,6 +48,7 @@ DEFAULT_TRAIN_DIR = os.path.join(BASE_DIR, "data", "Input Training Data")
 DEFAULT_INPUT_DIR = os.path.join(BASE_DIR, "data", "Input Data")
 DEFAULT_OUTPUT_DIR = os.path.join(BASE_DIR, "data", "Output Data")
 DEFAULT_MODEL_DIR = os.path.join(BASE_DIR, "User-trained Model v2")
+PRETRAINED_MODEL_DIR = os.path.join(BASE_DIR, "Pre-trained Model v2")
 DEFAULT_PLOTS_DIR = os.path.join(BASE_DIR, "plots")
 DEFAULT_HOLIDAYS = os.path.join(BASE_DIR, "data", "holidays.csv")
 MODEL_FILE = "pyarc_v2_model.joblib"
@@ -329,8 +330,14 @@ def cluster_shapes(shapes, ratios, plots_dir=DEFAULT_PLOTS_DIR, k_range=(4, 8), 
 # ---------------------------------------------------------------------------
 
 def train(mode="regression", train_dir=DEFAULT_TRAIN_DIR, model_dir=DEFAULT_MODEL_DIR,
-          plots_dir=DEFAULT_PLOTS_DIR, holidays_path=DEFAULT_HOLIDAYS, seed=42):
-    """Train a v2 model ('regression' or 'clustering') and save it in model_dir."""
+          plots_dir=DEFAULT_PLOTS_DIR, holidays_path=DEFAULT_HOLIDAYS, n_estimators=100,
+          min_samples_leaf=20, seed=42):
+    """Train a v2 model ('regression' or 'clustering') and save it in model_dir.
+
+    n_estimators and min_samples_leaf control the size of the Random Forest: the defaults
+    keep a regression model around ten megabytes, while more trees and smaller leaves
+    (e.g., 300 and 5) give slightly lower errors at the cost of much larger files.
+    """
     if mode not in ("clustering", "regression"):
         raise ValueError("mode must be 'clustering' or 'regression'")
     t0 = time.time()
@@ -363,7 +370,10 @@ def train(mode="regression", train_dir=DEFAULT_TRAIN_DIR, model_dir=DEFAULT_MODE
     feats = feats.fillna(medians)
     groups = keys["User"].to_numpy()
 
+    #Lorenzo Giannuzzo: the holidays used in training are stored with the model, so that a
+    # shared model can be used even when no holidays file is given
     model_info = {"version": 2, "mode": mode, "tou": tou.describe(),
+                  "holidays": sorted(d.isoformat() for d in holidays),
                   "feature_names": list(feats.columns), "feature_medians": medians.to_dict(),
                   "optional_columns": [c for c in OPTIONAL_COLUMNS if c in bills.columns]}
 
@@ -380,7 +390,7 @@ def train(mode="regression", train_dir=DEFAULT_TRAIN_DIR, model_dir=DEFAULT_MODE
 
         print(" ~ Training Random Forest classifier...")
         grid = GridSearchCV(
-            RandomForestClassifier(n_estimators=300, random_state=seed, n_jobs=N_JOBS),
+            RandomForestClassifier(n_estimators=n_estimators, random_state=seed, n_jobs=N_JOBS),
             param_grid={"min_samples_leaf": [1, 5, 20], "max_features": ["sqrt", 0.5]},
             cv=GroupKFold(n_splits=3), scoring="accuracy", n_jobs=1)
         grid.fit(feats.iloc[tr], labels[tr], groups=groups[tr])
@@ -390,7 +400,7 @@ def train(mode="regression", train_dir=DEFAULT_TRAIN_DIR, model_dir=DEFAULT_MODE
         print(f"   Accuracy on training users (%): {100 * acc_train:.2f}")
         print(f"   Accuracy on held-out users (%): {100 * acc_test:.2f}")
 
-        model = RandomForestClassifier(n_estimators=300, random_state=seed, n_jobs=N_JOBS,
+        model = RandomForestClassifier(n_estimators=n_estimators, random_state=seed, n_jobs=N_JOBS,
                                        **grid.best_params_).fit(feats, labels)
         model_info.update({"model": model, "centroid_shapes": cent_shapes, "centroid_ratios": cent_ratios,
                            "metrics": {"accuracy_train": acc_train, "accuracy_heldout": acc_test,
@@ -399,22 +409,22 @@ def train(mode="regression", train_dir=DEFAULT_TRAIN_DIR, model_dir=DEFAULT_MODE
     else:
         print(" ~ Training Random Forest regressor on the profile shapes...")
         target = np.hstack([shapes.reshape(len(shapes), -1), ratios])
-        reg = RandomForestRegressor(n_estimators=300, min_samples_leaf=5, max_features=0.5,
+        reg = RandomForestRegressor(n_estimators=n_estimators, min_samples_leaf=min_samples_leaf, max_features=0.5,
                                     random_state=seed, n_jobs=N_JOBS)
         reg.fit(feats.iloc[tr], target[tr])
         pred_shapes, _ = _split_regression(reg.predict(feats.iloc[te]))
         nmae = np.abs(pred_shapes - shapes[te]).mean() / shapes[te].mean()
         print(f"   Shape NMAE on held-out users (%): {100 * nmae:.2f}")
-        model = RandomForestRegressor(n_estimators=300, min_samples_leaf=5, max_features=0.5,
+        model = RandomForestRegressor(n_estimators=n_estimators, min_samples_leaf=min_samples_leaf, max_features=0.5,
                                       random_state=seed, n_jobs=N_JOBS).fit(feats, target)
         model_info.update({"model": model, "metrics": {"shape_nmae_heldout": nmae}})
 
     _plot_feature_importance(model, list(feats.columns), plots_dir)
     os.makedirs(model_dir, exist_ok=True)
     model_path = os.path.join(model_dir, MODEL_FILE)
-    joblib.dump(model_info, model_path)
+    joblib.dump(model_info, model_path, compress=3)
     with open(os.path.join(model_dir, "metrics.txt"), "w") as f:
-        f.write(f"mode: {mode}\n")
+        f.write(f"mode: {mode}\nn_estimators: {n_estimators}\nmin_samples_leaf: {min_samples_leaf}\n")
         for k, v in model_info["metrics"].items():
             f.write(f"{k}: {v}\n")
     print(f"\n Model saved to {model_path}")
@@ -443,6 +453,9 @@ def reconstruct(input_dir=DEFAULT_INPUT_DIR, model_dir=DEFAULT_MODEL_DIR, output
     t0 = time.time()
     info = joblib.load(model_path)
     holidays = load_holidays(holidays_path)
+    if not holidays and info.get("holidays"):
+        holidays = set(pd.to_datetime(pd.Series(info["holidays"])).dt.date)
+        print(f"   No holidays file found: using the {len(holidays)} holidays stored with the model.")
 
     print("\n---------------------------------------------------\n ~ Loading bills and ToU file...")
     bills = pd.read_csv(_find_csv(input_dir, "data.csv"))
